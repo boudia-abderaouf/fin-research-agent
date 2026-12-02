@@ -1,6 +1,6 @@
 from strands import Agent 
 from strands.models.ollama import OllamaModel 
-from src.tools.financial import get_returns
+from src.tools.financial import get_returns, get_volatility, get_drawdown
 
 model = OllamaModel(host="http://localhost:11434",
                     model_id="qwen3:8b",
@@ -13,6 +13,9 @@ agent = Agent(model=model,
                     "You are an expert in finance. "
                     "Use the available tools to calculate financial metrics. "
                     "Never invent financial data."),
-            tools=[get_returns]
+            tools=[
+                get_returns,
+                get_volatility,
+                get_drawdown]
             )
 
