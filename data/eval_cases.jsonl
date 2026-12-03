@@ -1,0 +1,10 @@
+{"id": 1, "question": "What is BTC's total return?", "expected_answer": {"total_return": -22.93}, "expected_tools": ["get_returns"]}
+{"id": 2, "question": "What is BTC's volatility?", "expected_answer": {"volatility": 2.40}, "expected_tools": ["get_volatility"]}
+{"id": 3, "question": "What is BTC's maximum drawdown?", "expected_answer": {"max_drawdown": -26.77}, "expected_tools": ["get_drawdown"]}
+{"id": 4, "question": "How much has BTC gained or lost?", "expected_answer": {"total_return": -22.93}, "expected_tools": ["get_returns"]}
+{"id": 5, "question": "How volatile is Bitcoin?", "expected_answer": {"volatility": 2.40}, "expected_tools": ["get_volatility"]}
+{"id": 6, "question": "What was BTC's worst peak-to-trough decline?", "expected_answer": {"max_drawdown": -26.77}, "expected_tools": ["get_drawdown"]}
+{"id": 7, "question": "Give me BTC's return and volatility.", "expected_answer": {"total_return": -22.93, "volatility": 2.40}, "expected_tools": ["get_returns", "get_volatility"]}
+{"id": 8, "question": "Give me BTC's full historical risk and return analysis.", "expected_answer": {"total_return": -22.93, "volatility": 2.40, "max_drawdown": -26.77}, "expected_tools": ["get_returns", "get_volatility", "get_drawdown"]}
+{"id": 9, "question": "What is volatility in finance?", "expected_answer": "A measure of the variability of asset returns.", "expected_tools": []}
+{"id": 10, "question": "What is the difference between return and drawdown?", "expected_answer": "Return measures performance while drawdown measures a decline from a previous peak.", "expected_tools": []}
