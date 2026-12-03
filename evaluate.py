@@ -40,7 +40,7 @@ def evaluate_case(case):
         
         "duration_seconds": round(duration,3),
         "input_tokens": usage.get("inputTokens"),
-        "output_tokens": usage.get("outTokens"),
+        "output_tokens": usage.get("outputTokens"),
         "total_tokens": usage.get("totalTokens"),
         "cycles": len(metrics.cycle_durations)
         
