@@ -18,14 +18,14 @@ def init_db_market():
         con.execute("""
                     CREATE OR REPLACE TABLE prices AS
                     SELECT * 
-                    from read_csv_auto(?)
+                    from read_csv_auto(?, normaitze_name=True)
                     """,[str(PRICES_PATH)])
 
 
         con.execute("""
                     CREATE OR REPLACE TABLE fundamentals AS
                     SELECT * 
-                    from read_csv_auto(?)
+                    from read_csv_auto(?, normaitze_name=True)
                     """,[str(FUNDAMENTALS_PATH)]) 
 
 
