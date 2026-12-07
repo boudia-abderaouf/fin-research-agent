@@ -1,9 +1,10 @@
 import duckdb
 import json
+import threading
+import math
 from pathlib import Path
 
 from strands import tool, ToolContext
-
 
 
 DATADIR = Path(__file__).resolve().parents[2] / "data"
@@ -13,21 +14,28 @@ FUNDAMENTALS_PATH = DATADIR / "market" / "fundamentals.csv"
 PRICES_PATH = DATADIR / "market" / "prices.csv"
 
 
-
-
 class MarketTool:
-    def __init__(self, db_path: Path = MARKET_DBPATH):
+    def __init__(
+        self,
+        db_path: Path = MARKET_DBPATH,
+        max_rows: int = 100,
+        timeout_seconds: float = 5.0,
+    ):
+        if max_rows <= 0:
+            raise ValueError("max_row must be positive")
+        if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
+            raise ValueError("timeout_second must be positive and finite")
         self.db_path = db_path
-        
-    def _connect(self)-> duckdb.DuckDBPyConnection:
-        return duckdb.connect(str(self.db_path), 
-                              read_only=True,
-                              config={
-                                "enable_external_access" :"false",
-                                "lock_configuration": "true"
-                                }
+        self.max_rows = max_rows
+        self.timeout_seconds = timeout_seconds
+
+    def _connect(self) -> duckdb.DuckDBPyConnection:
+        return duckdb.connect(
+            str(self.db_path),
+            read_only=True,
+            config={"enable_external_access": "false", "lock_configuration": "true"},
         )
-        
+
     def get_schema(self):
         with self._connect() as con:
             rows = con.execute("""
@@ -39,31 +47,28 @@ class MarketTool:
                 WHERE table_schema = 'main'
                     AND table_name IN ('prices', 'fundamentals')
                 ORDER BY table_name, ordinal_position;
-                """
-            ).fetchall()
+                """).fetchall()
             schema = {}
             for table_name, column_name, data_type in rows:
                 schema.setdefault(table_name, {})[column_name] = data_type
 
         return schema
-    def _validate_query(
-        self, 
-        con: duckdb.DuckDBPyConnection, 
-        query: str):
+
+    def _validate_query(self, con: duckdb.DuckDBPyConnection, query: str):
         # 1. Analyser les instructions SQL
-            statements = con.extract_statements(query)
+        statements = con.extract_statements(query)
         # 2. Vérifier qu'il existe exactement une instruction
         # Sinon, raise ValueError
-            if len(statements) != 1:
-                raise ValueError("EXACTLY ONE QUERY IS ALLOWED")
+        if len(statements) != 1:
+            raise ValueError("EXACTLY ONE QUERY IS ALLOWED")
 
         # 3. Récupérer la première instruction
-            statement = statements[0]
-            if statement.type != duckdb.StatementType.SELECT:
-                raise ValueError(
-                    f"Only SELECT statements are allowed. "
-                    f"Received: {statement.type}"
-                )
+        statement = statements[0]
+        if statement.type != duckdb.StatementType.SELECT:
+            raise ValueError(
+                f"Only SELECT statements are allowed. Received: {statement.type}"
+            )
+
     @tool
     def market_sql_query(self, query: str) -> dict:
         """
@@ -73,158 +78,139 @@ class MarketTool:
         Args:
             query: A single SQL SELECT statement.
         """
-
-        # 1. Ouvrir une connexion sécurisée
-        with self._connect() as con:
-        # 2. Valider la requête avec _validate_query()
-            try:
+        try:
+            with self._connect() as con:
+                # 1. Validate
                 self._validate_query(con, query)
-                print("Valid query")
-            except (ValueError, duckdb.Error) as e :
-                print(f"INVALID {query}")
-                print(f"Reason : {e}")
-        # 3. Exécuter la requête
-            cursor = con.execute(query)
-        # 4. Récupérer les noms des colonnes
-            columns = [col[0] for col in cursor.description]
-        # 5. Récupérer les lignes
-            rows = cursor.fetchall()
-        # 6. Retourner un dictionnaire contenant :
-        #    columns, rows, row_count
-            row_count = len(rows)
-        return {"columns" : columns,
-                "rows": rows,
-                "row_count": row_count}
-    
+                timer = threading.Timer(self.timeout_seconds, con.interrupt)
+                timer.start()
+                try:
+                    # 2. Execute
+                    cursor = con.execute(query)
+
+                    # 3. Extract columns
+                    columns = [col[0] for col in cursor.description]
+
+                    # 4. Fetch rows
+
+                    rows = cursor.fetchmany(self.max_rows + 1)
+                    # 5. Detect truncation
+
+                    # 6. Apply row limit
+                    truncated = len(rows) > self.max_rows
+                    rows = rows[: self.max_rows]
+                finally:
+                    timer.cancel()
+                    timer.join()
+        except ValueError as e:
+            return self._error_response(
+                error_type="validation_error",
+                message=str(e),
+                suggestion="Use exactly one SELECT statement. Review the query.",
+                available_columns=self.get_schema(),
+            )
+        except duckdb.ParserException as e:
+            return self._error_response(
+                error_type="syntax_error",
+                message=str(e),
+                suggestion="Check SQL syntax and use valid DuckDB SQL. Review the query.",
+                available_columns=self.get_schema(),
+            )
+        except duckdb.BinderException as e:
+            return self._error_response(
+                error_type="binder_error",
+                message=str(e),
+                suggestion="Check available columns, functions and data types. Review the query.",
+                available_columns=self.get_schema(),
+            )
+        except duckdb.CatalogException as e:
+            return self._error_response(
+                error_type="catalog_error",
+                message=str(e),
+                suggestion="Use existing tables: prices or fundamentals. Review the query.",
+                available_columns=self.get_schema(),
+            )
+        except duckdb.InterruptException as e:
+            return self._error_response(
+                error_type="timeout",
+                message=str(e),
+                suggestion="Reduce the date range, filter tickers or simplify joins. Review the query.",
+                available_columns=self.get_schema(),
+            )
+        except duckdb.PermissionException as e:
+            return self._error_response(
+                error_type="permission_error",
+                message=str(e),
+                suggestion="Query the existing database tables only.",
+                available_columns=self.get_schema(),
+            )
+        except duckdb.Error as e:
+            return self._error_response(
+                error_type="database_error",
+                message=str(e),
+                suggestion="Review the query and database schema. Review the query.",
+                available_columns=self.get_schema(),
+            )
+
+        # 7. Actionable message
+        if truncated:
+            message = (
+                f"Results truncated to {self.max_rows} rows. "
+                "Refine your query using WHERE, aggregation or LIMIT."
+            )
+        else:
+            message = "All results returned."
+
+            # 8. Build response
+        return {
+            "status": "success",
+            "columns": columns,
+            "rows": rows,
+            "row_count": len(rows),
+            "truncated": truncated,
+            "max_rows": self.max_rows,
+            "message": message,
+        }
+
+    def _error_response(
+        self,
+        error_type: str,
+        message: str,
+        suggestion: str,
+        available_columns: dict | None = None,
+    ):
+
+        return {
+            "status": "error",
+            "error_type": error_type,
+            "message": message,
+            "suggestion": suggestion,
+            "available_columns": available_columns,
+        }
+
+
 if __name__ == "__main__":
+    market = MarketTool(max_rows=5, timeout_seconds=0.5)
 
-    market = MarketTool()
+    queries = [
+        "SELECT * FROM prices LIMIT 3",
+        "SELECT * FROM prices LIMIT 6",
+        "SELEC * FROM prices",
+        "SELECT unknown_column FROM prices",
+        "SELECT * FROM unknown_table",
+        "DROP TABLE prices",
+        "SELECT 1; SELECT 2;",
+        "SELECT * FROM read_csv_auto('test.csv')",
+        """
+        SELECT SUM(SQRT(i))
+        FROM range(1000000000) AS t(i)
+        """,
+        "SELECT * FROM prices LIMIT 2",
+    ]
 
-    result = market.market_sql_query("""
-        SELECT ticker, close
-        FROM prices
-        WHERE ticker = 'AAPL'
-        ORDER BY date DESC
-        LIMIT 3
-    """)
+    for query in queries:
+        result = market.market_sql_query(query)
 
-    print(json.dumps(result, indent=4, default=str))
-# if __name__ == "__main__":
-    
-#     market = MarketTool()
-#     with market._connect() as con:
-#         cursor = con.execute("""
-#             SELECT ticker, close
-#             FROM prices
-#             LIMIT 3
-#         """).fetchall()
-#         # print(cursor.description)
-#         columns = [column[0] for column in cursor.description]
-#         print(columns)
-#     queries = [
-#         "SELECT * FROM prices",
-#         "DROP TABLE prices",
-#         "SELECT 1; DROP TABLE prices;",
-#         "DELETE FROM fundamentals",
-#         "",
-#         """
-#         WITH cte AS (
-#             SELECT * FROM prices
-#         )
-#         SELECT * FROM cte
-#         """,
-#         "SELEC * FROM prices"
-#     ]
-
-#     with market._connect() as con:
-
-#         for query in queries:
-
-#             try:
-#                 market._validate_query(con, query)
-#                 print(f"VALID: {query}")
-
-#             except (ValueError, duckdb.Error) as e:
-#                 print(f"INVALID: {query}")
-#                 print(f"Reason: {e}")
-
-
-# if __name__ == "__main__":
-#     market = MarketTool()
-#     with market._connect() as con:
-#         statements = con.extract_statements("""
-#             SELECT * FROM prices;
-#             DROP TABLE prices
-#             """
-#             )
-#         print(len(statements))
-#         for statement in statements:
-#             print(statement.type)    
-        # statements = con.extract_statements(
-            # "SELECT * FROM prices"
-        # )
-
-        # print(statements)
-        # print(type(statements))
-        # print(len(statements))
-# if __name__ == "__main__":
-#     market = MarketTool()
-
-#     schema = market.get_schema()
-
-#     print(json.dumps(schema, indent=4))
-#     market = MarketTool()
-
-#     with market._connect() as con:
-#         try:
-#             result = con.execute("""
-#                 SELECT *
-#                 FROM information_schema.columns
-#                 LIMIT 5
-#             """).fetchdf()
-#             print(result)
-#         except duckdb.Error as e:
-#             print(e)
-        
-#         # Test 1 : lecture autorisée
-#         print("TEST 1 - Read")
-
-#         result = con.execute("""
-#             SELECT COUNT(*) FROM prices
-#         """).fetchall()
-
-#         print(result)
-
-#         # Test 2 : accès externe interdit
-#         print("\nTEST 2 - External access")
-
-#         try:
-#             con.execute("""
-#                 SELECT *
-#                 FROM read_csv_auto(?)
-#                 LIMIT 2
-#             """, [
-#                 str(DATADIR / "market" / "fundamentals.csv")
-#             ]).fetchall()
-
-#         except duckdb.Error as e:
-#             print(e)
-
-#         # Test 3 : suppression interdite
-#         print("\nTEST 3 - Read only")
-
-#         try:
-#             con.execute("DROP TABLE prices")
-
-#         except duckdb.Error as e:
-#             print(e)
-
-#         # Test 4 : modification de la configuration
-#         print("\nTEST 4 - Configuration lock")
-
-#         try:
-#             con.execute("""
-#                 SET enable_external_access = true
-#             """)
-#         except duckdb.Error as e:
-#             print(e)        
+        print("Query:", query)
+        print(json.dumps(result, indent=4, default=str))
+        print("-" * 50)
