@@ -18,16 +18,35 @@ def init_db_market():
         con.execute("""
                     CREATE OR REPLACE TABLE prices AS
                     SELECT * 
-                    from read_csv_auto(?, normaitze_name=True)
+                    from read_csv_auto(?, normalize_names=True)
                     """,[str(PRICES_PATH)])
 
 
         con.execute("""
                     CREATE OR REPLACE TABLE fundamentals AS
                     SELECT * 
-                    from read_csv_auto(?, normaitze_name=True)
+                    from read_csv_auto(?, normalize_names=True)
                     """,[str(FUNDAMENTALS_PATH)]) 
+        
+        con.execute("""
+            ALTER TABLE fundamentals
+            RENAME COLUMN symbol TO ticker
+            """)
 
+        con.execute("""
+            ALTER TABLE fundamentals
+            RENAME COLUMN _name TO company_name
+            """)
+
+        con.execute("""
+            ALTER TABLE fundamentals
+            RENAME COLUMN _10k_filed TO filing_date
+            """)
+
+        con.execute("""
+            ALTER TABLE prices
+            RENAME COLUMN _close TO close_price
+            """)
 
         tables = con.execute("SHOW TABLES").fetchall()
 
@@ -47,4 +66,4 @@ def analyse():
             tables = con.execute(query).fetchall()
             print(tables)
 if __name__ == "__main__":
-    analyse()
+    init_db_market()
