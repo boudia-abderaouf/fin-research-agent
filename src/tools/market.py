@@ -1,9 +1,12 @@
 import json
 import math
 import threading
+from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import duckdb
+import numpy as np
 from strands import tool
 
 DATADIR = Path(__file__).resolve().parents[2] / "data"
@@ -236,6 +239,21 @@ class MarketTool:
             - Operating margin = operating_income / revenue.
             - Multiply ratios by 100 to express percentages.
             - Handle division by zero using NULLIF.
+            
+            
+            Temporal join rules:
+
+            - Use ticker to relate prices and fundamentals.
+            - For historical financial analysis, use ASOF LEFT JOIN
+              to retrieve the latest available financial report.
+            - Use prices.date >= fundamentals.filing_date.
+            - Do not use fiscal_year_end as the information
+              availability date.
+            - Never use financial reports filed after the
+              observation date.
+            - Missing historical fundamentals should remain NULL.
+            - Avoid look-ahead bias.
+            
             """
     
         
@@ -252,62 +270,59 @@ class MarketTool:
 
         return sql_tool
     
+    def _serialize_value(self, value):
+        if isinstance(value, (date, datetime)):
+            return value.isoformat()
+        
+        if isinstance(value, Decimal):
+            if not value.isfinite():
+                return None
+            return value
 
+        if isinstance(value, float):
+            if not math.isfinite(value):
+                return None
+            return value
+        
+        return value 
+
+    def _serialize_rows(self, rows):
+            return [ 
+                    [self._serialize_value(value) for value in row] for row in rows 
+                    ]
 
 
 if __name__ == "__main__":
+
     market = MarketTool()
-    
-    queries = ["""
-        SELECT DISTINCT ticker 
+
+    result = market.market_sql_query("""
+        SELECT ticker, date, close_price
         FROM prices
-        """,
-        """
-        SELECT DISTINCT ticker
-        FROM fundamentals""",
-               ]
-    
-    
-    for query in queries:
-        result = market.market_sql_query(query)
-        print(f"query : {query}")
-        print(f"Result \n {json.dumps(result, indent=4, default=str)}")
-        print("_"*140)
+        WHERE ticker = 'AAPL'
+        ORDER BY date
+        LIMIT 3
+    """)
 
-
+    print(json.dumps(
+        result,
+        indent=4,
+        allow_nan=False
+    ))
 # if __name__ == "__main__":
 #     market = MarketTool()
     
-#     queries = ["""
-#         SELECT
-#             MIN(date) AS start_date,
-#             MAX(date) AS end_date,
-#             COUNT(*) AS total_rows,
-#             COUNT(DISTINCT ticker) AS companies
-#         FROM prices; ""","""
-#         SELECT
-#             MIN(fiscal_year_end) AS first_fiscal_year,
-#             MAX(fiscal_year_end) AS last_fiscal_year,
-#             MIN(filing_date) AS first_filing,
-#             MAX(filing_date) AS last_filing,
-#             COUNT(*) AS total_rows,
-#             COUNT(DISTINCT ticker) AS companies
-#         FROM fundamentals;
-#         ""","""
-#         SELECT
-#         MIN(date) AS start_date,
-#         MAX(date) AS end_date,
-#         COUNT(*) AS total_rows,
-#         COUNT(DISTINCT ticker) AS companies
-#         FROM prices; """,     
-#                ]
-    
-    
-#     for query in queries:
-#         result = market.market_sql_query(query)
-#         print(f"query : {query}")
-#         print(f"Result \n {json.dumps(result, indent=4, default=str)}")
-#         print("_"*140)
+#     query= """
+#         SELECT COUNT(*) AS total_rows
+#         FROM prices p
+#         ASOF LEFT JOIN fundamentals f
+#         ON p.ticker = f.ticker
+#         AND p.date >= f.filing_date;
+#         """
+#     result = market.market_sql_query(query)
+#     print(f"query : {query}")
+#     print(f"Result \n {json.dumps(result, indent=4, default=str)}")
+#     print("_"*140)
 # if __name__ == "__main__":
 
 #     market = MarketTool()

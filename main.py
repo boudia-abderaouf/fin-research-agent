@@ -1,13 +1,10 @@
-from src.agent import create_agent
-from src.schemas import FinancialReport
+from src.agents.market_agent import create_market_agent
 
 if __name__ == "__main__":
-    agent= create_agent()
-    response = agent(
-        "Calculate the total return of BTC, volatility and drop dawn"
-        "using the available tool.",
-        structured_output_model=FinancialReport
+    agent = create_market_agent()
+    result = agent(
+        "How many distinct companies are available "
+        "in the prices table?"
     )
-    
-    report= response.structured_output 
-    print(report.model_dump_json(indent=4))
+
+    print(result)
