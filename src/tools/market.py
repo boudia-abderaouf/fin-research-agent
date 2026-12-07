@@ -64,19 +64,63 @@ class MarketTool:
                     f"Only SELECT statements are allowed. "
                     f"Received: {statement.type}"
                 )
+    @tool
+    def market_sql_query(self, query: str) -> dict:
+        """
+        Execute a read-only SQL query against the
+        financial market database.
+
+        Args:
+            query: A single SQL SELECT statement.
+        """
+
+        # 1. Ouvrir une connexion sécurisée
+        with self._connect() as con:
+        # 2. Valider la requête avec _validate_query()
+            try:
+                self._validate_query(con, query)
+                print("Valid query")
+            except (ValueError, duckdb.Error) as e :
+                print(f"INVALID {query}")
+                print(f"Reason : {e}")
+        # 3. Exécuter la requête
+            cursor = con.execute(query)
+        # 4. Récupérer les noms des colonnes
+            columns = [col[0] for col in cursor.description]
+        # 5. Récupérer les lignes
+            rows = cursor.fetchall()
+        # 6. Retourner un dictionnaire contenant :
+        #    columns, rows, row_count
+            row_count = len(rows)
+        return {"columns" : columns,
+                "rows": rows,
+                "row_count": row_count}
     
 if __name__ == "__main__":
-    
+
     market = MarketTool()
-    with market._connect() as con:
-        cursor = con.execute("""
-            SELECT ticker, close
-            FROM prices
-            LIMIT 3
-        """).fetchall()
-        # print(cursor.description)
-        columns = [column[0] for column in cursor.description]
-        print(columns)
+
+    result = market.market_sql_query("""
+        SELECT ticker, close
+        FROM prices
+        WHERE ticker = 'AAPL'
+        ORDER BY date DESC
+        LIMIT 3
+    """)
+
+    print(json.dumps(result, indent=4, default=str))
+# if __name__ == "__main__":
+    
+#     market = MarketTool()
+#     with market._connect() as con:
+#         cursor = con.execute("""
+#             SELECT ticker, close
+#             FROM prices
+#             LIMIT 3
+#         """).fetchall()
+#         # print(cursor.description)
+#         columns = [column[0] for column in cursor.description]
+#         print(columns)
 #     queries = [
 #         "SELECT * FROM prices",
 #         "DROP TABLE prices",
