@@ -1,11 +1,10 @@
-import duckdb
 import json
-import threading
 import math
+import threading
 from pathlib import Path
 
-from strands import tool, ToolContext
-
+import duckdb
+from strands import tool
 
 DATADIR = Path(__file__).resolve().parents[2] / "data"
 MARKET_DBPATH = DATADIR / "market.duckdb"
@@ -28,7 +27,7 @@ class MarketTool:
         self.db_path = db_path
         self.max_rows = max_rows
         self.timeout_seconds = timeout_seconds
-
+        self.get_schema = self.get_schema()
     def _connect(self) -> duckdb.DuckDBPyConnection:
         return duckdb.connect(
             str(self.db_path),
@@ -72,12 +71,26 @@ class MarketTool:
     @tool
     def market_sql_query(self, query: str) -> dict:
         """
-        Execute a read-only SQL query against the
-        financial market database.
+        Query historical stock prices and company financial
+        fundamentals using read-only DuckDB SQL.
+
+        Use this tool for:
+        - Historical stock prices.
+        - Trading volume analysis.
+        - Company financial fundamentals.
+        - Financial comparisons across companies.
+        - Aggregations and joins between market datasets.
+
+        Constraints:
+        - Only one SELECT statement is allowed.
+        - External files cannot be accessed.
+        - Large results may be truncated.
+        - Expensive queries may be interrupted.
 
         Args:
-            query: A single SQL SELECT statement.
+            query: A single valid DuckDB SELECT statement.
         """
+        
         try:
             with self._connect() as con:
                 # 1. Validate
@@ -107,49 +120,46 @@ class MarketTool:
                 error_type="validation_error",
                 message=str(e),
                 suggestion="Use exactly one SELECT statement. Review the query.",
-                available_columns=self.get_schema(),
+                available_columns=self.get_schema,
             )
         except duckdb.ParserException as e:
             return self._error_response(
                 error_type="syntax_error",
                 message=str(e),
                 suggestion="Check SQL syntax and use valid DuckDB SQL. Review the query.",
-                available_columns=self.get_schema(),
             )
         except duckdb.BinderException as e:
             return self._error_response(
                 error_type="binder_error",
                 message=str(e),
                 suggestion="Check available columns, functions and data types. Review the query.",
-                available_columns=self.get_schema(),
+                available_columns=self.get_schema,
             )
         except duckdb.CatalogException as e:
             return self._error_response(
                 error_type="catalog_error",
                 message=str(e),
                 suggestion="Use existing tables: prices or fundamentals. Review the query.",
-                available_columns=self.get_schema(),
+                available_columns=self.get_schema,
             )
         except duckdb.InterruptException as e:
             return self._error_response(
                 error_type="timeout",
                 message=str(e),
                 suggestion="Reduce the date range, filter tickers or simplify joins. Review the query.",
-                available_columns=self.get_schema(),
             )
         except duckdb.PermissionException as e:
             return self._error_response(
                 error_type="permission_error",
                 message=str(e),
                 suggestion="Query the existing database tables only.",
-                available_columns=self.get_schema(),
             )
         except duckdb.Error as e:
             return self._error_response(
                 error_type="database_error",
                 message=str(e),
                 suggestion="Review the query and database schema. Review the query.",
-                available_columns=self.get_schema(),
+                available_columns=self.get_schema,
             )
 
         # 7. Actionable message
@@ -188,29 +198,312 @@ class MarketTool:
             "available_columns": available_columns,
         }
 
+    def format_schema(self):
+        lines : list = ["Available database tables:"]
+        for table, columns in self.get_schema.items(): 
+            lines.append(f"{table} :")
+            for col, data_type in columns.items():
+                lines.append(f"- {col}: {data_type}")
+                
+        return ("\n").join(lines)   
+
+    def get_business_context(self) -> str:
+
+        return """
+            Business semantics:
+
+            Table prices:
+            - ticker is the stock market symbol.
+            - date is the trading date.
+            - close_price is the closing price.
+            - adj_close is the adjusted closing price.
+            - Prefer adj_close for historical return calculations
+                when appropriate.
+            - volume represents the number of shares traded.
+
+            Table fundamentals:
+            - revenue is company revenue.
+            - net_income is company net profit.
+            - operating_income is operating profit.
+            - fiscal_year_end is the end of the fiscal year.
+            - filing_date is the financial report filing date.
+
+            Relationships:
+            - Join prices and fundamentals using ticker.
+
+            Financial definitions:
+            - Net profit margin = net_income / revenue.
+            - Operating margin = operating_income / revenue.
+            - Multiply ratios by 100 to express percentages.
+            - Handle division by zero using NULLIF.
+            """
+    
+        
+    def build_tool(self):
+
+        sql_tool = self.market_sql_query
+        
+        spec = sql_tool.tool_spec.copy()
+        
+        spec["description"] += "\n\n" + self.format_schema()
+        spec["description"] += "\n\n" + self.get_business_context()
+        
+        sql_tool.tool_spec = spec
+
+        return sql_tool
+    
+
+
 
 if __name__ == "__main__":
-    market = MarketTool(max_rows=5, timeout_seconds=0.5)
-
-    queries = [
-        "SELECT * FROM prices LIMIT 3",
-        "SELECT * FROM prices LIMIT 6",
-        "SELEC * FROM prices",
-        "SELECT unknown_column FROM prices",
-        "SELECT * FROM unknown_table",
-        "DROP TABLE prices",
-        "SELECT 1; SELECT 2;",
-        "SELECT * FROM read_csv_auto('test.csv')",
-        """
-        SELECT SUM(SQRT(i))
-        FROM range(1000000000) AS t(i)
+    market = MarketTool()
+    
+    queries = ["""
+        SELECT DISTINCT ticker 
+        FROM prices
         """,
-        "SELECT * FROM prices LIMIT 2",
-    ]
-
+        """
+        SELECT DISTINCT ticker
+        FROM fundamentals""",
+               ]
+    
+    
     for query in queries:
         result = market.market_sql_query(query)
+        print(f"query : {query}")
+        print(f"Result \n {json.dumps(result, indent=4, default=str)}")
+        print("_"*140)
 
-        print("Query:", query)
-        print(json.dumps(result, indent=4, default=str))
-        print("-" * 50)
+
+# if __name__ == "__main__":
+#     market = MarketTool()
+    
+#     queries = ["""
+#         SELECT
+#             MIN(date) AS start_date,
+#             MAX(date) AS end_date,
+#             COUNT(*) AS total_rows,
+#             COUNT(DISTINCT ticker) AS companies
+#         FROM prices; ""","""
+#         SELECT
+#             MIN(fiscal_year_end) AS first_fiscal_year,
+#             MAX(fiscal_year_end) AS last_fiscal_year,
+#             MIN(filing_date) AS first_filing,
+#             MAX(filing_date) AS last_filing,
+#             COUNT(*) AS total_rows,
+#             COUNT(DISTINCT ticker) AS companies
+#         FROM fundamentals;
+#         ""","""
+#         SELECT
+#         MIN(date) AS start_date,
+#         MAX(date) AS end_date,
+#         COUNT(*) AS total_rows,
+#         COUNT(DISTINCT ticker) AS companies
+#         FROM prices; """,     
+#                ]
+    
+    
+#     for query in queries:
+#         result = market.market_sql_query(query)
+#         print(f"query : {query}")
+#         print(f"Result \n {json.dumps(result, indent=4, default=str)}")
+#         print("_"*140)
+# if __name__ == "__main__":
+
+#     market = MarketTool()
+#     sql_tool = market.market_sql_query
+
+#     sql_tool = market.build_tool()
+
+#     assert market.format_schema() in sql_tool.tool_spec["description"]
+#     print("Schema injection successful!")
+#     assert market.get_business_context() in sql_tool.tool_spec["description"]
+#     print("Context  injection successful!")
+
+
+#     print(json.dumps(sql_tool.tool_spec, indent=4))
+       
+# if __name__ == "__main__":
+#     market = MarketTool(max_rows=5, timeout_seconds=0.5)
+
+#     queries = [
+#         "SELECT * FROM prices LIMIT 3",
+#         "SELECT * FROM prices LIMIT 6",
+#         "SELEC * FROM prices",
+#         "SELECT unknown_column FROM prices",
+#         "SELECT * FROM unknown_table",
+#         "DROP TABLE prices",
+#         "SELECT 1; SELECT 2;",
+#         "SELECT * FROM read_csv_auto('test.csv')",
+#         """
+#         SELECT SUM(SQRT(i))
+#         FROM range(1000000000) AS t(i)
+#         """,
+#         "SELECT * FROM prices LIMIT 2",
+#     ]
+
+#     for query in queries:
+#         result = market.market_sql_query(query)
+
+#         print("Query:", query)
+#         print(json.dumps(result, indent=4, default=str))
+#         print("-" * 50)
+
+
+# if __name__ == "__main__":
+
+#     market = MarketTool(
+#             max_rows=5,
+#             timeout_seconds= 0.5
+#             )
+
+#     queries = [
+#         "SELECT * FROM prices LIMIT 3",
+#         "SELECT * FROM prices LIMIT 5",
+#         "SELECT * FROM prices LIMIT 6",
+#         "SELECT * FROM prices",
+#         "SELECT * FROM prices WHERE 1 = 0",
+
+#     ]
+
+#     for query in queries:
+
+#         result = market.market_sql_query(query)
+
+#         print(query)
+#         print("Row count:", result["row_count"])
+#         print("Truncated:", result["truncated"])
+#         print("-" * 40)
+
+# if __name__ == "__main__":
+
+#     market = MarketTool()
+
+#     result = market.market_sql_query("""
+#         SELECT ticker, close
+#         FROM prices
+#         WHERE ticker = 'AAPL'
+#         ORDER BY date DESC
+#         LIMIT 3
+#     """)
+
+#     print(json.dumps(result, indent=4, default=str))
+# if __name__ == "__main__":
+
+#     market = MarketTool()
+#     with market._connect() as con:
+#         cursor = con.execute("""
+#             SELECT ticker, close
+#             FROM prices
+#             LIMIT 3
+#         """).fetchall()
+#         # print(cursor.description)
+#         columns = [column[0] for column in cursor.description]
+#         print(columns)
+#     queries = [
+#         "SELECT * FROM prices",
+#         "DROP TABLE prices",
+#         "SELECT 1; DROP TABLE prices;",
+#         "DELETE FROM fundamentals",
+#         "",
+#         """
+#         WITH cte AS (
+#             SELECT * FROM prices
+#         )
+#         SELECT * FROM cte
+#         """,
+#         "SELEC * FROM prices"
+#     ]
+
+#     with market._connect() as con:
+
+#         for query in queries:
+
+#             try:
+#                 market._validate_query(con, query)
+#                 print(f"VALID: {query}")
+
+#             except (ValueError, duckdb.Error) as e:
+#                 print(f"INVALID: {query}")
+#                 print(f"Reason: {e}")
+
+
+# if __name__ == "__main__":
+#     market = MarketTool()
+#     with market._connect() as con:
+#         statements = con.extract_statements("""
+#             SELECT * FROM prices;
+#             DROP TABLE prices
+#             """
+#             )
+#         print(len(statements))
+#         for statement in statements:
+#             print(statement.type)
+# statements = con.extract_statements(
+# "SELECT * FROM prices"
+# )
+
+# print(statements)
+# print(type(statements))
+# print(len(statements))
+# if __name__ == "__main__":
+#     market = MarketTool()
+
+#     schema = market.get_schema()
+
+#     print(json.dumps(schema, indent=4))
+#     market = MarketTool()
+
+#     with market._connect() as con:
+#         try:
+#             result = con.execute("""
+#                 SELECT *
+#                 FROM information_schema.columns
+#                 LIMIT 5
+#             """).fetchdf()
+#             print(result)
+#         except duckdb.Error as e:
+#             print(e)
+
+#         # Test 1 : lecture autorisée
+#         print("TEST 1 - Read")
+
+#         result = con.execute("""
+#             SELECT COUNT(*) FROM prices
+#         """).fetchall()
+
+#         print(result)
+
+#         # Test 2 : accès externe interdit
+#         print("\nTEST 2 - External access")
+
+#         try:
+#             con.execute("""
+#                 SELECT *
+#                 FROM read_csv_auto(?)
+#                 LIMIT 2
+#             """, [
+#                 str(DATADIR / "market" / "fundamentals.csv")
+#             ]).fetchall()
+
+#         except duckdb.Error as e:
+#             print(e)
+
+#         # Test 3 : suppression interdite
+#         print("\nTEST 3 - Read only")
+
+#         try:
+#             con.execute("DROP TABLE prices")
+
+#         except duckdb.Error as e:
+#             print(e)
+
+#         # Test 4 : modification de la configuration
+#         print("\nTEST 4 - Configuration lock")
+
+#         try:
+#             con.execute("""
+#                 SET enable_external_access = true
+#             """)
+#         except duckdb.Error as e:
+#             print(e)
