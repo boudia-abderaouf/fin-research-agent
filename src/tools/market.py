@@ -31,6 +31,7 @@ class MarketTool:
         self.max_rows = max_rows
         self.timeout_seconds = timeout_seconds
         self.get_schema = self.get_schema()
+
     def _connect(self) -> duckdb.DuckDBPyConnection:
         return duckdb.connect(
             str(self.db_path),
@@ -93,7 +94,7 @@ class MarketTool:
         Args:
             query: A single valid DuckDB SELECT statement.
         """
-        
+
         try:
             with self._connect() as con:
                 # 1. Validate
@@ -202,13 +203,13 @@ class MarketTool:
         }
 
     def format_schema(self):
-        lines : list = ["Available database tables:"]
-        for table, columns in self.get_schema.items(): 
+        lines: list = ["Available database tables:"]
+        for table, columns in self.get_schema.items():
             lines.append(f"{table} :")
             for col, data_type in columns.items():
                 lines.append(f"- {col}: {data_type}")
-                
-        return ("\n").join(lines)   
+
+        return ("\n").join(lines)
 
     def get_business_context(self) -> str:
 
@@ -255,25 +256,24 @@ class MarketTool:
             - Avoid look-ahead bias.
             
             """
-    
-        
+
     def build_tool(self):
 
         sql_tool = self.market_sql_query
-        
+
         spec = sql_tool.tool_spec.copy()
-        
+
         spec["description"] += "\n\n" + self.format_schema()
         spec["description"] += "\n\n" + self.get_business_context()
-        
+
         sql_tool.tool_spec = spec
 
         return sql_tool
-    
+
     def _serialize_value(self, value):
         if isinstance(value, (date, datetime)):
             return value.isoformat()
-        
+
         if isinstance(value, Decimal):
             if not value.isfinite():
                 return None
@@ -283,17 +283,14 @@ class MarketTool:
             if not math.isfinite(value):
                 return None
             return value
-        
-        return value 
+
+        return value
 
     def _serialize_rows(self, rows):
-            return [ 
-                    [self._serialize_value(value) for value in row] for row in rows 
-                    ]
+        return [[self._serialize_value(value) for value in row] for row in rows]
 
 
 if __name__ == "__main__":
-
     market = MarketTool()
 
     result = market.market_sql_query("""
@@ -304,14 +301,10 @@ if __name__ == "__main__":
         LIMIT 3
     """)
 
-    print(json.dumps(
-        result,
-        indent=4,
-        allow_nan=False
-    ))
+    print(json.dumps(result, indent=4, allow_nan=False))
 # if __name__ == "__main__":
 #     market = MarketTool()
-    
+
 #     query= """
 #         SELECT COUNT(*) AS total_rows
 #         FROM prices p
@@ -337,7 +330,7 @@ if __name__ == "__main__":
 
 
 #     print(json.dumps(sql_tool.tool_spec, indent=4))
-       
+
 # if __name__ == "__main__":
 #     market = MarketTool(max_rows=5, timeout_seconds=0.5)
 
