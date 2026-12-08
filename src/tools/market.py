@@ -116,6 +116,7 @@ class MarketTool:
                     # 6. Apply row limit
                     truncated = len(rows) > self.max_rows
                     rows = rows[: self.max_rows]
+                    rows = self._serialize_rows(rows)
                 finally:
                     timer.cancel()
                     timer.join()
@@ -269,15 +270,14 @@ class MarketTool:
         sql_tool.tool_spec = spec
 
         return sql_tool
-
     def _serialize_value(self, value):
         if isinstance(value, (date, datetime)):
             return value.isoformat()
 
         if isinstance(value, Decimal):
-            if not value.isfinite():
+            if not value.is_finite():
                 return None
-            return value
+            return str(value)
 
         if isinstance(value, float):
             if not math.isfinite(value):
