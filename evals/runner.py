@@ -70,15 +70,20 @@ def get_tools():
         get_drawdown,
     ]
 
-def define_model(name: str = "Ollama", model_id: str = "qwen3:8b"):
-    if name == "Ollama":
-        model = OllamaModel(
+def define_model(
+    provider: str = "ollama",
+    model_id: str = "qwen3:8b"
+):
+    provider = provider.lower()
+
+    if provider == "ollama":
+        return OllamaModel(
             host="http://localhost:11434",
             model_id=model_id,
             additional_args={"think": False},
         )
-        
-    return model
+
+    raise ValueError(f"Unsupported provider: {provider}")
 
 def create_agent(model) -> Agent:
 
