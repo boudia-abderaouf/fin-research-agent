@@ -1,3 +1,4 @@
+# runner.py
 import time
 import json 
 from pathlib import Path
@@ -7,6 +8,7 @@ from strands.models.ollama import OllamaModel
 
 from src.tools.market import MarketTool
 from src.tools.financial import get_drawdown, get_returns, get_volatility
+from evals.hooks import EvaluationHook
 
 DATASET_PATH = Path(__file__).resolve().parents[0] / "datasets" / "cases_v1.jsonl"
 SYSTEM_PROMPT = """
@@ -85,12 +87,13 @@ def define_model(
 
     raise ValueError(f"Unsupported provider: {provider}")
 
-def create_agent(model) -> Agent:
+def create_agent(model, hooks: EvaluationHook) -> Agent:
 
     return Agent(
         model=model,
         tools=get_tools(),
-        system_prompt = SYSTEM_PROMPT
+        system_prompt = SYSTEM_PROMPT,
+        hooks= [hooks]
     )
 
 
@@ -112,6 +115,8 @@ def evaluate_case(result):
     }
 
 
+def run_case(case: dict, model): 
+    pass
 
 
 if __name__ == "__main__":
