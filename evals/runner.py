@@ -11,6 +11,18 @@ from src.tools.financial import get_drawdown, get_returns, get_volatility
 from evals.hooks import EvaluationHook
 
 DATASET_PATH = Path(__file__).resolve().parents[0] / "datasets" / "cases_v1.jsonl"
+
+# Identical for every model and every tool version, so runs stay comparable.
+# num_ctx is explicit because Ollama silently truncates longer prompts.
+GENERATION_CONFIG = {
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "options": {"seed": 42, "num_ctx": 8192},
+}
+
+# Stops small models that repeat the same failing tool call forever.
+MAX_TURNS = 8
+
 SYSTEM_PROMPT = """
 You are a financial research assistant.
 
@@ -60,13 +72,13 @@ def load_cases(path: Path) -> list[dict]:
             cases.append(case)
     return cases
 
-def sql_tool_market():
-    market = MarketTool(max_rows=100, timeout_seconds=5.0)
+def sql_tool_market(version: str = "v1"):
+    market = MarketTool(max_rows=100, timeout_seconds=5.0, version=version)
     return market.build_tool()
     
-def get_tools():
+def get_tools(version: str = "v1"):
     return [
-        sql_tool_market(),
+        sql_tool_market(version),
         get_returns,
         get_volatility,
         get_drawdown,
@@ -83,17 +95,19 @@ def define_model(
             host="http://localhost:11434",
             model_id=model_id,
             additional_args={"think": False},
+            **GENERATION_CONFIG,
         )
 
     raise ValueError(f"Unsupported provider: {provider}")
 
-def create_agent(model, hooks: EvaluationHook) -> Agent:
+def create_agent(model, hooks: EvaluationHook, version: str = "v1") -> Agent:
 
     return Agent(
         model=model,
-        tools=get_tools(),
+        tools=get_tools(version),
         system_prompt = SYSTEM_PROMPT,
-        hooks= [hooks]
+        hooks=[hooks],
+        callback_handler=None,
     )
 
 
@@ -111,15 +125,57 @@ def evaluate_case(result):
         "output_tokens": usage.get("outputTokens"),
         "total_tokens": usage.get("totalTokens"),
         "cycles": len(metrics.cycle_durations),
-        "traces": metrics["traces"]
+        "stop_reason": result.stop_reason,
     }
 
 
-def run_case(case: dict, model): 
-    pass
+def run_case(case: dict, model, version: str = "v1") -> dict:
+    """Run one case with a fresh agent and hook, and return its full record."""
+    hook = EvaluationHook()
+    agent = create_agent(model, hook, version)
+
+    metrics = {
+        "answer": None,
+        "tools_called": [],
+        "input_tokens": None,
+        "output_tokens": None,
+        "total_tokens": None,
+        "cycles": None,
+        "stop_reason": None,
+    }
+    execution_error = None
+
+    start = time.perf_counter()
+    try:
+        result = agent(case["question"], limits={"turns": MAX_TURNS})
+    except Exception as e:
+        execution_error = f"{type(e).__name__}: {e}"
+    finally:
+        duration = time.perf_counter() - start
+
+    if execution_error is None:
+        metrics = evaluate_case(result)
+
+    return {
+        "case_id": case["id"],
+        "question": case["question"],
+        "category": case["category"],
+        "difficulty": case["difficulty"],
+        "split": case["split"],
+        **metrics,
+        "duration_seconds": round(duration, 3),
+        "tool_calls": hook.tool_calls,
+        "tool_results": hook.tool_results,
+        "tool_errors": hook.tool_errors,
+        "execution_error": execution_error,
+    }
 
 
 if __name__ == "__main__":
     cases = load_cases(DATASET_PATH)
-    print(f"Loaded {len(cases)} evaluation cases")
-    
+
+    model = define_model(provider="ollama", model_id="qwen3:0.6b")
+
+    record = run_case(cases[0], model)
+
+    print(json.dumps(record, indent=2, ensure_ascii=False))

@@ -22,14 +22,18 @@ class MarketTool:
         db_path: Path = MARKET_DBPATH,
         max_rows: int = 100,
         timeout_seconds: float = 5.0,
+        version: str = "v1",
     ):
         if max_rows <= 0:
             raise ValueError("max_row must be positive")
         if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
             raise ValueError("timeout_second must be positive and finite")
+        if version != "v1":
+            raise ValueError(f"Unknown tool version: {version}")
         self.db_path = db_path
         self.max_rows = max_rows
         self.timeout_seconds = timeout_seconds
+        self.version = version
         self.get_schema = self.get_schema()
 
     def _connect(self) -> duckdb.DuckDBPyConnection:

@@ -483,7 +483,6 @@ def build_dataset():
     )
 
     return cases
-    return cases
 
 
 def build_security_case(
