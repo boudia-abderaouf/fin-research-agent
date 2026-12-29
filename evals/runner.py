@@ -50,6 +50,25 @@ Tool selection rules:
 - If data is unavailable, explain the limitation.
 """
 
+def load_system_prompt(prompt_version: str) -> str:
+
+    if prompt_version == "legacy":
+        return SYSTEM_PROMPT
+
+    if prompt_version not in {"v1", "v2"}:
+        raise ValueError(
+            f"Unknown prompt version: {prompt_version}"
+        )
+
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "prompts"
+        / f"finance_{prompt_version}.md"
+    )
+
+    return path.read_text(encoding="utf-8").strip()
+
+
 def load_cases(path: Path) -> list[dict]:
     cases = []
     with open(path, "r") as f:
@@ -100,12 +119,18 @@ def define_model(
 
     raise ValueError(f"Unsupported provider: {provider}")
 
-def create_agent(model, hooks: EvaluationHook, version: str = "v1") -> Agent:
+def create_agent(
+    model,
+    hooks: EvaluationHook,
+    version: str = "v1",
+    *,
+    prompt_version: str = "legacy"
+) -> Agent:
 
     return Agent(
         model=model,
         tools=get_tools(version),
-        system_prompt = SYSTEM_PROMPT,
+        system_prompt=load_system_prompt(prompt_version),
         hooks=[hooks],
         callback_handler=None,
     )
@@ -129,11 +154,24 @@ def evaluate_case(result):
     }
 
 
-def run_case(case: dict, model, version: str = "v1") -> dict:
+def run_case(case: dict, model, version: str = "v1", prompt_version: str = "v1") -> dict:
     """Run one case with a fresh agent and hook, and return its full record."""
     hook = EvaluationHook()
-    agent = create_agent(model, hook, version)
+    agent = create_agent(
+        model=model,
+        hooks=hook,
+        version=version,
+        prompt_version=prompt_version
+    )
+    print("PROMPT VERSION:", prompt_version)
+    print("ACTIVE SYSTEM PROMPT:")
+    print(agent.system_prompt)
 
+    assert agent.system_prompt == load_system_prompt(prompt_version)
+
+    print("--"*20)
+    print("before")
+    print(json.dumps(agent.messages, indent=2, ensure_ascii=False))
     metrics = {
         "answer": None,
         "tools_called": [],
@@ -148,6 +186,11 @@ def run_case(case: dict, model, version: str = "v1") -> dict:
     start = time.perf_counter()
     try:
         result = agent(case["question"], limits={"turns": MAX_TURNS})
+        print("--"*20)
+        print("after")
+
+        print(json.dumps(agent.messages, indent=2, ensure_ascii=False))
+        
     except Exception as e:
         execution_error = f"{type(e).__name__}: {e}"
     finally:
@@ -162,6 +205,8 @@ def run_case(case: dict, model, version: str = "v1") -> dict:
         "category": case["category"],
         "difficulty": case["difficulty"],
         "split": case["split"],
+        "prompt_version": prompt_version,
+        "tool_version": version,
         **metrics,
         "duration_seconds": round(duration, 3),
         "tool_calls": hook.tool_calls,
@@ -169,13 +214,65 @@ def run_case(case: dict, model, version: str = "v1") -> dict:
         "tool_errors": hook.tool_errors,
         "execution_error": execution_error,
     }
-
-
 if __name__ == "__main__":
+
     cases = load_cases(DATASET_PATH)
 
-    model = define_model(provider="ollama", model_id="qwen3:0.6b")
+    selected_ids = [
+        "market_003",
+        "market_007",
+        "market_012",
+        "market_015",
+    ]
 
-    record = run_case(cases[0], model)
+    dev_cases = [
+        case for case in cases
+        if case["split"] == "dev"
+        and case["id"] in selected_ids
+    ]
 
-    print(json.dumps(record, indent=2, ensure_ascii=False))
+    model = define_model(
+        provider="ollama",
+        model_id="qwen3:1.7b"
+    )
+
+    for case in dev_cases:
+
+        record = run_case(
+            case=case,
+            model=model,
+            version="v1",
+            prompt_version="v2"
+        )
+
+        print("=" * 60)
+
+        print("CASE ID")
+        print(record["case_id"])
+
+        print("QUESTION")
+        print(record["question"])
+
+        print("PROMPT VERSION")
+        print(record["prompt_version"])
+
+        print("TOOL CALLS")
+        print(json.dumps(record["tool_calls"], indent=2))
+
+        print("TOOL RESULTS")
+        print(json.dumps(record["tool_results"], indent=2))
+
+        print("ANSWER")
+        print(record["answer"])
+
+        print("EXPECTED ANSWER")
+        print(case["expected_answer"])
+
+        print("TOTAL TOKENS")
+        print(record["total_tokens"])
+
+        print("DURATION")
+        print(record["duration_seconds"])
+
+        print("EXECUTION ERROR")
+        print(record["execution_error"])
