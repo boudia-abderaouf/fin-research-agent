@@ -1,6 +1,6 @@
-from datetime import date
-from pydantic import BaseModel, Field, AliasChoices
 from typing import Literal
+
+from pydantic import AliasChoices, BaseModel, Field
 
 
 class Period(BaseModel):

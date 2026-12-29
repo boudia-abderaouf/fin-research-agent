@@ -4,7 +4,6 @@ from strands.models.ollama import OllamaModel
 from src.tools.financial import get_drawdown, get_returns, get_volatility
 from src.tools.market import MarketTool
 
-
 SYSTEM_PROMPT = """
 You are a financial research assistant.
 

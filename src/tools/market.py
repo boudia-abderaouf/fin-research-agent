@@ -6,7 +6,6 @@ from decimal import Decimal
 from pathlib import Path
 
 import duckdb
-import numpy as np
 from strands import tool
 
 DATADIR = Path(__file__).resolve().parents[2] / "data"
@@ -34,24 +33,17 @@ Temporal filtering rules:
   from filing_date (public availability date).
 """
 
-def get_tool_description(
-    base_description: str,
-    version: str = "v1"
-) -> str:
+
+def get_tool_description(base_description: str, version: str = "v1") -> str:
 
     if version == "v1":
         return base_description
 
     if version == "v2":
-        return (
-            base_description
-            + "\n\n"
-            + TEMPORAL_GUIDELINES
-        )
+        return base_description + "\n\n" + TEMPORAL_GUIDELINES
 
-    raise ValueError(
-        f"Unsupported tool version: {version}"
-    )
+    raise ValueError(f"Unsupported tool version: {version}")
+
 
 class MarketTool:
     def __init__(
@@ -65,9 +57,9 @@ class MarketTool:
             raise ValueError("max_row must be positive")
         if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
             raise ValueError("timeout_second must be positive and finite")
-        
+
         if version not in ("v1", "v2"):
-           raise ValueError(f"Unknown tool version: {version}")
+            raise ValueError(f"Unknown tool version: {version}")
         self.db_path = db_path
         self.max_rows = max_rows
         self.timeout_seconds = timeout_seconds
@@ -310,12 +302,12 @@ class MarketTool:
         spec["description"] += "\n\n" + self.get_business_context()
 
         spec["description"] = get_tool_description(
-        base_description=spec["description"],
-        version=self.version
+            base_description=spec["description"], version=self.version
         )
         sql_tool.tool_spec = spec
 
         return sql_tool
+
     def _serialize_value(self, value):
         if isinstance(value, (date, datetime)):
             return value.isoformat()

@@ -1,6 +1,7 @@
 import json
-from src.agents.market_agent import create_market_agent
+
 from evals.tool_selection import extract_tool_calls
+from src.agents.market_agent import create_market_agent
 
 questions = [
     "What is the historical total return of BTC?",
@@ -15,8 +16,8 @@ if __name__ == "__main__":
     for question in questions:
         agent = create_market_agent()
         result = agent(question)
-        print("\Result Agent:")
-        
+        print("\nResult Agent:")
+
         print(result)
         metrics = result.metrics.get_summary()
         tool_metrics = metrics.get("tool_usage", {})
@@ -30,4 +31,3 @@ if __name__ == "__main__":
         print("\nMETRICS:")
 
         print(json.dumps(metrics, indent=4, default=str))
-

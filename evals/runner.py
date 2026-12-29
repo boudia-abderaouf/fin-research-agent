@@ -1,14 +1,14 @@
 # runner.py
+import json
 import time
-import json 
 from pathlib import Path
 
 from strands import Agent
 from strands.models.ollama import OllamaModel
 
-from src.tools.market import MarketTool
-from src.tools.financial import get_drawdown, get_returns, get_volatility
 from evals.hooks import EvaluationHook
+from src.tools.financial import get_drawdown, get_returns, get_volatility
+from src.tools.market import MarketTool
 
 DATASET_PATH = Path(__file__).resolve().parents[0] / "datasets" / "cases_v1.jsonl"
 
@@ -50,20 +50,17 @@ Tool selection rules:
 - If data is unavailable, explain the limitation.
 """
 
+
 def load_system_prompt(prompt_version: str) -> str:
 
     if prompt_version == "legacy":
         return SYSTEM_PROMPT
 
     if prompt_version not in {"v1", "v2"}:
-        raise ValueError(
-            f"Unknown prompt version: {prompt_version}"
-        )
+        raise ValueError(f"Unknown prompt version: {prompt_version}")
 
     path = (
-        Path(__file__).resolve().parents[1]
-        / "prompts"
-        / f"finance_{prompt_version}.md"
+        Path(__file__).resolve().parents[1] / "prompts" / f"finance_{prompt_version}.md"
     )
 
     return path.read_text(encoding="utf-8").strip()
@@ -72,29 +69,30 @@ def load_system_prompt(prompt_version: str) -> str:
 def load_cases(path: Path) -> list[dict]:
     cases = []
     with open(path, "r") as f:
-        for line_number, line in enumerate(f, start=1):     
-            line = line.strip()   
+        for line_number, line in enumerate(f, start=1):
+            line = line.strip()
             if not line:
                 continue
-            
+
             try:
                 case = json.loads(line)
-            except json.JSONDecodeError as e:
-                raise ValueError(f"Invalid JSON at line {line_number}                                 ")
-            
-            if not isinstance(case, dict):
+            except json.JSONDecodeError:
                 raise ValueError(
-                    f"Expected a dictionary at line {line_number}"
+                    f"Invalid JSON at line {line_number}                                 "
                 )
 
-            
+            if not isinstance(case, dict):
+                raise TypeError(f"Expected a dictionary at line {line_number}")
+
             cases.append(case)
     return cases
+
 
 def sql_tool_market(version: str = "v1"):
     market = MarketTool(max_rows=100, timeout_seconds=5.0, version=version)
     return market.build_tool()
-    
+
+
 def get_tools(version: str = "v1"):
     return [
         sql_tool_market(version),
@@ -103,10 +101,8 @@ def get_tools(version: str = "v1"):
         get_drawdown,
     ]
 
-def define_model(
-    provider: str = "ollama",
-    model_id: str = "qwen3:8b"
-):
+
+def define_model(provider: str = "ollama", model_id: str = "qwen3:8b"):
     provider = provider.lower()
 
     if provider == "ollama":
@@ -119,12 +115,9 @@ def define_model(
 
     raise ValueError(f"Unsupported provider: {provider}")
 
+
 def create_agent(
-    model,
-    hooks: EvaluationHook,
-    version: str = "v1",
-    *,
-    prompt_version: str = "legacy"
+    model, hooks: EvaluationHook, version: str = "v1", *, prompt_version: str = "legacy"
 ) -> Agent:
 
     return Agent(
@@ -154,14 +147,13 @@ def evaluate_case(result):
     }
 
 
-def run_case(case: dict, model, version: str = "v1", prompt_version: str = "v1") -> dict:
+def run_case(
+    case: dict, model, version: str = "v1", prompt_version: str = "v1"
+) -> dict:
     """Run one case with a fresh agent and hook, and return its full record."""
     hook = EvaluationHook()
     agent = create_agent(
-        model=model,
-        hooks=hook,
-        version=version,
-        prompt_version=prompt_version
+        model=model, hooks=hook, version=version, prompt_version=prompt_version
     )
     print("PROMPT VERSION:", prompt_version)
     print("ACTIVE SYSTEM PROMPT:")
@@ -169,7 +161,7 @@ def run_case(case: dict, model, version: str = "v1", prompt_version: str = "v1")
 
     assert agent.system_prompt == load_system_prompt(prompt_version)
 
-    print("--"*20)
+    print("--" * 20)
     print("before")
     print(json.dumps(agent.messages, indent=2, ensure_ascii=False))
     metrics = {
@@ -186,12 +178,12 @@ def run_case(case: dict, model, version: str = "v1", prompt_version: str = "v1")
     start = time.perf_counter()
     try:
         result = agent(case["question"], limits={"turns": MAX_TURNS})
-        print("--"*20)
+        print("--" * 20)
         print("after")
 
         print(json.dumps(agent.messages, indent=2, ensure_ascii=False))
-        
-    except Exception as e:
+
+    except Exception as e:  # noqa: BLE001 - record the failure in the case result
         execution_error = f"{type(e).__name__}: {e}"
     finally:
         duration = time.perf_counter() - start
@@ -214,8 +206,9 @@ def run_case(case: dict, model, version: str = "v1", prompt_version: str = "v1")
         "tool_errors": hook.tool_errors,
         "execution_error": execution_error,
     }
-if __name__ == "__main__":
 
+
+if __name__ == "__main__":
     cases = load_cases(DATASET_PATH)
 
     selected_ids = [
@@ -226,24 +219,13 @@ if __name__ == "__main__":
     ]
 
     dev_cases = [
-        case for case in cases
-        if case["split"] == "dev"
-        and case["id"] in selected_ids
+        case for case in cases if case["split"] == "dev" and case["id"] in selected_ids
     ]
 
-    model = define_model(
-        provider="ollama",
-        model_id="qwen3:1.7b"
-    )
+    model = define_model(provider="ollama", model_id="qwen3:1.7b")
 
     for case in dev_cases:
-
-        record = run_case(
-            case=case,
-            model=model,
-            version="v1",
-            prompt_version="v2"
-        )
+        record = run_case(case=case, model=model, version="v1", prompt_version="v2")
 
         print("=" * 60)
 
