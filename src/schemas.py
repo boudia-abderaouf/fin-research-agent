@@ -8,7 +8,7 @@ class Period(BaseModel):
         validation_alias=AliasChoices("start_date", "start"),
         description="Start date in YYYY-MM-DD format",
     )
-    start_date: str = Field(
+    end_date: str = Field(
         validation_alias=AliasChoices("end_date", "end"),
         description="End date in YYYY-MM-DD format",
     )
