@@ -1,9 +1,9 @@
 import json
+import math
+from collections import Counter
 from pathlib import Path
 
 import duckdb
-from collections import Counter
-import math
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -11,7 +11,6 @@ DB_PATH = ROOT / "data" / "market.duckdb"
 
 DATASET_PATH = ROOT / "evals" / "datasets" / "cases_v1.jsonl"
 
-import math
 from decimal import Decimal
 
 

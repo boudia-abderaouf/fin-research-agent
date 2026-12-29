@@ -1,9 +1,10 @@
 # tests/conftest.py
 
-import pytest
 import duckdb
+import pytest
 
 from src.tools.market import MarketTool
+
 
 @pytest.fixture
 def market_db(tmp_path):
@@ -26,7 +27,6 @@ def market_db(tmp_path):
     ]
 
     with duckdb.connect(str(db_path)) as con:
-
         con.execute("""
             CREATE OR REPLACE TABLE prices (
                 ticker VARCHAR,
@@ -47,17 +47,23 @@ def market_db(tmp_path):
             )
         """)
 
-        con.executemany("""
+        con.executemany(
+            """
             INSERT INTO prices
             (ticker, date, close_price, adj_close, volume)
             VALUES (?, ?, ?, ?, ?)
-        """, prices_data)
+        """,
+            prices_data,
+        )
 
-        con.executemany("""
+        con.executemany(
+            """
             INSERT INTO fundamentals
             (ticker, fiscal_year_end, filing_date, revenue, net_income)
             VALUES (?, ?, ?, ?, ?)
-        """, fundamentals_data)
+        """,
+            fundamentals_data,
+        )
 
     return db_path
 
@@ -65,9 +71,4 @@ def market_db(tmp_path):
 @pytest.fixture
 def market_tool(market_db):
 
-    return MarketTool(
-        db_path=market_db,
-        max_rows=100,
-        timeout_seconds=5.0
-    )
-    
+    return MarketTool(db_path=market_db, max_rows=100, timeout_seconds=5.0)

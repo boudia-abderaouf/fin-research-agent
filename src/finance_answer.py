@@ -1,13 +1,13 @@
-
-from typing import Literal
 from datetime import date
+from typing import Literal
 
 from pydantic import (
-    BaseModel, ConfigDict, Field, FiniteFloat, StringConstraints,
-    field_validator, model_validator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    FiniteFloat,
+    model_validator,
 )
-
-from evals.scoring import is_close
 
 METRIC_UNITS = {
     "revenue": "USD",
@@ -17,7 +17,7 @@ METRIC_UNITS = {
     "total_return": "percent",
     "volatility": "percent",
     "volume": "shares",
-    "company_count": "count"
+    "company_count": "count",
 }
 
 
@@ -30,24 +30,19 @@ class Figure(BaseModel):
     @model_validator(mode="after")
     def validate_metric_unit(self):
         expected_unit = METRIC_UNITS.get(self.metric)
-        
+
         if expected_unit is None:
-            raise ValueError(
-                f"Unsupported metric: {self.metric!r}"
-                )
+            raise ValueError(f"Unsupported metric: {self.metric!r}")
 
         if self.unit != expected_unit:
             raise ValueError(
-                f"Metric {self.metric!r} requires "
-                f"{expected_unit!r}, got {self.unit!r}"
+                f"Metric {self.metric!r} requires {expected_unit!r}, got {self.unit!r}"
             )
 
-
         return self
-     
+
 
 class Period(BaseModel):
-
     model_config = ConfigDict(extra="forbid")
     start: date
     end: date
@@ -55,13 +50,12 @@ class Period(BaseModel):
     @model_validator(mode="after")
     def validate_period(self):
 
-        if self.start > self.end : 
-            raise ValueError(
-                  "Start date must be before or equal to end date"
-                )
+        if self.start > self.end:
+            raise ValueError("Start date must be before or equal to end date")
 
-        return self     
-   
+        return self
+
+
 class FinanceAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

@@ -3,7 +3,6 @@ from pathlib import Path
 import pandas as pd
 from strands import tool
 
-
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
 

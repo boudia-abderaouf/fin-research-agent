@@ -1,7 +1,7 @@
 # market_db.py
-import duckdb
 from pathlib import Path
 
+import duckdb
 
 DATADIR = Path(__file__).resolve().parents[2] / "data"
 

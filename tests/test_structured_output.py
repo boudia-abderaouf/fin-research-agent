@@ -4,14 +4,11 @@ Depuis la racine du dépôt, lancer
 python -m unittest discover -s tests -p "test_structured_output.py" -v
 """
 
-import math
 import unittest
-from datetime import date
 
 from pydantic import ValidationError
 
-from src.finance_answer import Figure, FinanceAnswer, Period
-
+from src.finance_answer import Figure
 
 REVENUE = {"metric": "revenue", "value": 383_285_000_000, "unit": "USD"}
 YEAR_2024 = {"start": "2024-01-01", "end": "2024-12-31"}

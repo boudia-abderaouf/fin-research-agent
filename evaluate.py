@@ -1,7 +1,6 @@
 import json
 import time
 
-
 from src.agent import create_agent
 
 
@@ -50,7 +49,7 @@ def run_baseline():
             print(f"running case {case['id']}")
             try:
                 result = evaluate_case(case)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - record the failure and continue with the next case
                 result = {
                     "id": case["id"],
                     "question": case["question"],

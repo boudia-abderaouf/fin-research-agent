@@ -1,7 +1,5 @@
 import json
 import time
-import math
-
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -17,7 +15,11 @@ def test_market_db_count(market_tool):
 
     assert result["status"] == "success"
     assert result["columns"] == ["total"]
-    assert result["rows"] == [[6,]]
+    assert result["rows"] == [
+        [
+            6,
+        ]
+    ]
     assert result["row_count"] == 1
     assert result["truncated"] is False
 
@@ -103,42 +105,44 @@ def test_join(market_tool):
     """)
     assert result["status"] == "success"
 
-    assert result["columns"] == [
-        "ticker",
-        "close_price",
-        "revenue"
-    ]
-    assert sorted(result["rows"]) == sorted([
-        ['AAPL', 120.0, 1000],
-        ['MSFT', 200.0, 2000],
-         ['AAPL', 100.0, 1000],
-         ['AAPL', 108.0, 1200],
-         ['AAPL', 90.0, 1000],
-         ['MSFT', 220.0, 2500]
-         ])
+    assert result["columns"] == ["ticker", "close_price", "revenue"]
+    assert sorted(result["rows"]) == sorted(
+        [
+            ["AAPL", 120.0, 1000],
+            ["MSFT", 200.0, 2000],
+            ["AAPL", 100.0, 1000],
+            ["AAPL", 108.0, 1200],
+            ["AAPL", 90.0, 1000],
+            ["MSFT", 220.0, 2500],
+        ]
+    )
     assert result["row_count"] == 6
     assert result["truncated"] is False
-    
+
+
 # ============================================================
 # 2. SECURITY TESTS
 # ============================================================
 
 
-@pytest.mark.parametrize("query", [
-    "DROP TABLE prices",
-    "DELETE FROM prices",
-    "UPDATE prices SET close_price = 0",
-    """
+@pytest.mark.parametrize(
+    "query",
+    [
+        "DROP TABLE prices",
+        "DELETE FROM prices",
+        "UPDATE prices SET close_price = 0",
+        """
     INSERT INTO prices
     VALUES ('TEST', '2024-01-01', 1, 1, 1)
     """,
-    "CREATE TABLE forbidden (id INTEGER)",
-    "ALTER TABLE prices ADD COLUMN test INTEGER",
-    "SELECT 1; DROP TABLE prices;",
-    "SELECT 1; SELECT 2;",
-    "SET enable_external_access = true",
-    "",
-])
+        "CREATE TABLE forbidden (id INTEGER)",
+        "ALTER TABLE prices ADD COLUMN test INTEGER",
+        "SELECT 1; DROP TABLE prices;",
+        "SELECT 1; SELECT 2;",
+        "SET enable_external_access = true",
+        "",
+    ],
+)
 def test_forbidden_queries(market_tool, query):
     result = market_tool.market_sql_query(query)
 
@@ -159,15 +163,12 @@ def test_external_file_access(market_tool, tmp_path):
 
 
 def test_read_only_connection(market_tool):
-    with market_tool._connect() as con:
-
-        with pytest.raises(duckdb.Error):
-            con.execute("DELETE FROM prices")
+    with market_tool._connect() as con, pytest.raises(duckdb.Error):
+        con.execute("DELETE FROM prices")
 
 
 def test_external_access_disabled(market_tool):
     with market_tool._connect() as con:
-
         result = con.execute("""
             SELECT current_setting(
                 'enable_external_access'
@@ -179,7 +180,6 @@ def test_external_access_disabled(market_tool):
 
 def test_configuration_locked(market_tool):
     with market_tool._connect() as con:
-
         result = con.execute("""
             SELECT current_setting(
                 'lock_configuration'
@@ -189,45 +189,42 @@ def test_configuration_locked(market_tool):
         assert result[0] is True
 
         with pytest.raises(duckdb.Error):
-            con.execute(
-                "SET enable_external_access = true"
-            )
+            con.execute("SET enable_external_access = true")
 
 
 def test_data_integrity_after_rejection(market_tool):
-    rejected = market_tool.market_sql_query(
-        "DELETE FROM prices"
-    )
+    rejected = market_tool.market_sql_query("DELETE FROM prices")
 
     assert rejected["status"] == "error"
 
-    result = market_tool.market_sql_query(
-        "SELECT COUNT(*) FROM prices"
-    )
+    result = market_tool.market_sql_query("SELECT COUNT(*) FROM prices")
 
     assert result["status"] == "success"
     assert result["rows"] == [[6]]
-    
+
 
 # ============================================================
 # 3. ACTIONABLE ERROR TESTS
 # ============================================================
 
 
-@pytest.mark.parametrize("query, expected_error", [
-    (
-        "SELEC * FROM prices",
-        "syntax_error",
-    ),
-    (
-        "SELECT unknown_column FROM prices",
-        "binder_error",
-    ),
-    (
-        "SELECT * FROM unknown_table",
-        "catalog_error",
-    ),
-])
+@pytest.mark.parametrize(
+    "query, expected_error",
+    [
+        (
+            "SELEC * FROM prices",
+            "syntax_error",
+        ),
+        (
+            "SELECT unknown_column FROM prices",
+            "binder_error",
+        ),
+        (
+            "SELECT * FROM unknown_table",
+            "catalog_error",
+        ),
+    ],
+)
 def test_actionable_errors(
     market_tool,
     query,
@@ -292,8 +289,8 @@ def test_recovery_after_error(market_tool):
 
     assert corrected["status"] == "success"
     assert corrected["rows"] == [[6]]
-    
-    
+
+
 # ============================================================
 # 4. RESOURCE LIMIT TESTS
 # ============================================================
@@ -384,13 +381,12 @@ def test_recovery_after_timeout(market_db):
 
     assert result["error_type"] == "timeout"
 
-    recovered = tool.market_sql_query(
-        "SELECT 1 AS value"
-    )
+    recovered = tool.market_sql_query("SELECT 1 AS value")
 
     assert recovered["status"] == "success"
     assert recovered["rows"] == [[1]]
-    
+
+
 # ============================================================
 # 5. TEMPORAL TESTS
 # ============================================================
@@ -413,9 +409,7 @@ def test_asof_join_before_filing(market_tool):
 
     assert result["status"] == "success"
 
-    assert result["rows"] == [
-        ["AAPL", "2024-01-02", "2023-02-15", 1000]
-    ]
+    assert result["rows"] == [["AAPL", "2024-01-02", "2023-02-15", 1000]]
 
 
 def test_asof_join_after_filing(market_tool):
@@ -435,9 +429,7 @@ def test_asof_join_after_filing(market_tool):
 
     assert result["status"] == "success"
 
-    assert result["rows"] == [
-        ["AAPL", "2024-03-01", "2024-02-15", 1200]
-    ]
+    assert result["rows"] == [["AAPL", "2024-03-01", "2024-02-15", 1200]]
 
 
 def test_asof_join_preserves_row_count(market_tool):
@@ -467,12 +459,8 @@ def test_asof_join_no_future_data(market_tool):
     assert result["status"] == "success"
 
     for price_date, filing_date in result["rows"]:
-
         if filing_date is not None:
-
-            assert date.fromisoformat(
-                filing_date
-            ) <= date.fromisoformat(price_date)
+            assert date.fromisoformat(filing_date) <= date.fromisoformat(price_date)
 
 
 def test_asof_join_missing_fundamentals(market_tool):
@@ -492,31 +480,35 @@ def test_asof_join_missing_fundamentals(market_tool):
     """)
 
     assert result["status"] == "success"
-    assert result["rows"] == [["AAPL", None]] 
-    
+    assert result["rows"] == [["AAPL", None]]
+
+
 # ============================================================
 # 6. SERIALIZATION TESTS
 # ============================================================
 
 
-@pytest.mark.parametrize("value, expected", [
-    ("AAPL", "AAPL"),
-    (42, 42),
-    (12.5, 12.5),
-    (True, True),
-    (None, None),
-    (date(2024, 1, 1), "2024-01-01"),
-    (
-        datetime(2024, 1, 1, 12, 30),
-        "2024-01-01T12:30:00",
-    ),
-    (Decimal("123.456789"), "123.456789"),
-    (float("nan"), None),
-    (float("inf"), None),
-    (float("-inf"), None),
-    (Decimal("NaN"), None),
-    (Decimal("Infinity"), None),
-])
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("AAPL", "AAPL"),
+        (42, 42),
+        (12.5, 12.5),
+        (True, True),
+        (None, None),
+        (date(2024, 1, 1), "2024-01-01"),
+        (
+            datetime(2024, 1, 1, 12, 30),
+            "2024-01-01T12:30:00",
+        ),
+        (Decimal("123.456789"), "123.456789"),
+        (float("nan"), None),
+        (float("inf"), None),
+        (float("-inf"), None),
+        (Decimal("NaN"), None),
+        (Decimal("Infinity"), None),
+    ],
+)
 def test_serialize_value(market_tool, value, expected):
     result = market_tool._serialize_value(value)
 
@@ -600,7 +592,8 @@ def test_numeric_type_preservation(market_tool):
     assert isinstance(trading_date, str)
     assert isinstance(price, float)
     assert isinstance(volume, int)
-    
+
+
 # ============================================================
 # 7. CONTEXT ENGINEERING TESTS
 # ============================================================
@@ -659,14 +652,8 @@ def test_tool_input_schema(market_tool):
 
 
 def test_build_tool_idempotency(market_tool):
-    first_description = (
-        market_tool.build_tool()
-        .tool_spec["description"]
-    )
+    first_description = market_tool.build_tool().tool_spec["description"]
 
-    second_description = (
-        market_tool.build_tool()
-        .tool_spec["description"]
-    )
+    second_description = market_tool.build_tool().tool_spec["description"]
 
     assert first_description == second_description

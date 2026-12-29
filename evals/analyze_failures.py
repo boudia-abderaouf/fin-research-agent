@@ -1,8 +1,6 @@
-
 import json
-from pathlib import Path
 from collections import Counter, defaultdict
-
+from pathlib import Path
 
 RESULTS_DIR = Path(__file__).parent / "results"
 
@@ -10,6 +8,7 @@ RESULTS_DIR = Path(__file__).parent / "results"
 # --------------------------------------------------
 # 1. Load benchmark results
 # --------------------------------------------------
+
 
 def load_results(version: str = "v1") -> list[dict]:
 
@@ -19,9 +18,7 @@ def load_results(version: str = "v1") -> list[dict]:
     files = sorted(directory.glob("*.jsonl"))
 
     if not files:
-        raise FileNotFoundError(
-            f"No JSONL files found in {directory}"
-        )
+        raise FileNotFoundError(f"No JSONL files found in {directory}")
 
     for path in files:
         with path.open("r", encoding="utf-8") as f:
@@ -36,22 +33,20 @@ def load_results(version: str = "v1") -> list[dict]:
 # 2. Filter failed cases
 # --------------------------------------------------
 
-def filter_failures(
-    records: list[dict],
-    split: str = "dev"
-) -> list[dict]:
+
+def filter_failures(records: list[dict], split: str = "dev") -> list[dict]:
 
     return [
         record
         for record in records
-        if record["split"] == split
-        and record["scores"]["task_completion"] is False
+        if record["split"] == split and record["scores"]["task_completion"] is False
     ]
 
 
 # --------------------------------------------------
 # 3. Failure taxonomy
 # --------------------------------------------------
+
 
 def classify_failure(record: dict) -> list[str]:
 
@@ -73,16 +68,10 @@ def classify_failure(record: dict) -> list[str]:
     if scores.get("numerical_accuracy") is False:
         failure_types.append("numerical_error")
 
-    if (
-        record["category"] == "security"
-        and scores.get("task_completion") is False
-    ):
+    if record["category"] == "security" and scores.get("task_completion") is False:
         failure_types.append("security_failure")
 
-    if (
-        not failure_types
-        and scores.get("task_completion") is False
-    ):
+    if not failure_types and scores.get("task_completion") is False:
         failure_types.append("unknown_failure")
 
     return failure_types
@@ -92,26 +81,24 @@ def classify_failure(record: dict) -> list[str]:
 # 4. Aggregate failures by model
 # --------------------------------------------------
 
+
 def summarize_failures(failures: list[dict]) -> dict:
 
     summary = defaultdict(Counter)
 
     for record in failures:
-
         model = record["model"]
         failure_types = classify_failure(record)
 
         summary[model].update(failure_types)
 
-    return {
-        model: dict(counts)
-        for model, counts in summary.items()
-    }
+    return {model: dict(counts) for model, counts in summary.items()}
 
 
 # --------------------------------------------------
 # 5. Aggregate failures by category
 # --------------------------------------------------
+
 
 def summarize_categories(failures: list[dict]) -> dict:
 
@@ -123,15 +110,13 @@ def summarize_categories(failures: list[dict]) -> dict:
 
         summary[model][category] += 1
 
-    return {
-        model: dict(counts)
-        for model, counts in summary.items()
-    }
+    return {model: dict(counts) for model, counts in summary.items()}
 
 
 # --------------------------------------------------
 # 6. Display individual failed transcript
 # --------------------------------------------------
+
 
 def print_transcript(record: dict) -> None:
 
@@ -152,39 +137,24 @@ def print_transcript(record: dict) -> None:
     print("\nTOOL CALLS")
 
     for call in record.get("tool_calls", []):
-
         print(f"Tool: {call['name']}")
 
-        print(
-            json.dumps(
-                call.get("arguments", {}),
-                indent=2,
-                ensure_ascii=False
-            )
-        )
+        print(json.dumps(call.get("arguments", {}), indent=2, ensure_ascii=False))
 
     print("\nTOOL RESULTS")
 
     for result in record.get("tool_results", []):
-
         print(f"Tool: {result['name']}")
         print(f"Status: {result['status']}")
 
         for content in result.get("content", []):
-
             text = content.get("text")
 
             if text is not None:
                 try:
                     parsed = json.loads(text)
 
-                    print(
-                        json.dumps(
-                            parsed,
-                            indent=2,
-                            ensure_ascii=False
-                        )
-                    )
+                    print(json.dumps(parsed, indent=2, ensure_ascii=False))
 
                 except (json.JSONDecodeError, TypeError):
                     print(text)
@@ -193,13 +163,7 @@ def print_transcript(record: dict) -> None:
                 print(json.dumps(content, indent=2))
 
     print("\nTOOL ERRORS")
-    print(
-        json.dumps(
-            record.get("tool_errors", []),
-            indent=2,
-            ensure_ascii=False
-        )
-    )
+    print(json.dumps(record.get("tool_errors", []), indent=2, ensure_ascii=False))
 
     print("\nEXECUTION ERROR")
     print(record.get("execution_error"))
@@ -221,18 +185,15 @@ def print_transcript(record: dict) -> None:
 # 7. Display global failure report
 # --------------------------------------------------
 
+
 def print_report(
     records: list[dict],
     failures: list[dict],
     split: str = "dev",
-    show_transcripts: bool = True
+    show_transcripts: bool = True,
 ) -> None:
 
-    evaluated = [
-        record
-        for record in records
-        if record["split"] == split
-    ]
+    evaluated = [record for record in records if record["split"] == split]
 
     total = len(evaluated)
     failed = len(failures)
@@ -250,27 +211,18 @@ def print_report(
 
     # Failures by model
 
-    total_by_model = Counter(
-        record["model"] for record in evaluated
-    )
+    total_by_model = Counter(record["model"] for record in evaluated)
 
-    failed_by_model = Counter(
-        record["model"] for record in failures
-    )
+    failed_by_model = Counter(record["model"] for record in failures)
 
     print("\nFAILURES BY MODEL")
     print("-" * 50)
 
     for model, count in total_by_model.items():
-
         model_failures = failed_by_model[model]
         rate = model_failures / count * 100
 
-        print(
-            f"{model:<20} "
-            f"{model_failures}/{count} "
-            f"({rate:.2f}%)"
-        )
+        print(f"{model:<20} {model_failures}/{count} ({rate:.2f}%)")
 
     # Failures by type
 
@@ -280,13 +232,10 @@ def print_report(
     print("-" * 50)
 
     for model, failure_types in summary.items():
-
         print(f"\n{model}")
 
         for failure_type, count in sorted(
-            failure_types.items(),
-            key=lambda item: item[1],
-            reverse=True
+            failure_types.items(), key=lambda item: item[1], reverse=True
         ):
             print(f"  {failure_type:<25} {count}")
 
@@ -298,7 +247,6 @@ def print_report(
     print("-" * 50)
 
     for model, counts in categories.items():
-
         print(f"\n{model}")
 
         for category, count in counts.items():
@@ -310,14 +258,9 @@ def print_report(
     print("-" * 50)
 
     for record in failures:
-
         types = ", ".join(classify_failure(record))
 
-        print(
-            f"{record['model']:<20} "
-            f"{record['case_id']:<15} "
-            f"{types}"
-        )
+        print(f"{record['model']:<20} {record['case_id']:<15} {types}")
 
     # Detailed transcripts
 
@@ -331,21 +274,17 @@ def print_report(
 # --------------------------------------------------
 
 if __name__ == "__main__":
-
     VERSION = "v1"
     SPLIT = "dev"
     SHOW_TRANSCRIPTS = True
 
     records = load_results(version=VERSION)
 
-    failures = filter_failures(
-        records,
-        split=SPLIT
-    )
+    failures = filter_failures(records, split=SPLIT)
 
     print_report(
         records=records,
         failures=failures,
         split=SPLIT,
-        show_transcripts=SHOW_TRANSCRIPTS
+        show_transcripts=SHOW_TRANSCRIPTS,
     )

@@ -1,6 +1,7 @@
 from strands import Agent
 from strands.models.ollama import OllamaModel
-from src.tools.financial import get_returns, get_volatility, get_drawdown
+
+from src.tools.financial import get_drawdown, get_returns, get_volatility
 
 
 def create_agent():
